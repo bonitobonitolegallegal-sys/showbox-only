@@ -229,42 +229,42 @@ function extractFebBoxShare(showboxId, mediaType, seasonNum, episodeNum, uiToken
       };
       const formattedCookie = uiToken.startsWith("ui=") ? uiToken : `ui=${uiToken}`;
       const resultsPerFile = yield Promise.all(
-     fids.map((file) =>
-       __async(this, null, function* () {
-         const qualityUrl = `https://www.febbox.com/console/video_quality_list?fid=${file.fid}&share_key=${shareKey}`;
-         const qualityRes = yield fetch(qualityUrl, {
-           headers: { "Cookie": formattedCookie }
-         }).then((res) => res.json()).catch(() => null);
-         if (!qualityRes || !qualityRes.html) return [];
-         const $ = cheerio.load(qualityRes.html);
-         const fileStreams = [];
-         $("div.file_quality").each((i, el) => {
-           const $quality = $(el);
-           const streamUrl = $quality.attr("data-url");
-           const qualityLabel = $quality.attr("data-quality");
-           const sizeText = $quality.find(".size").text().trim();
-           if (streamUrl) {
-             const normalizedQuality = getQualityFromName(qualityLabel);
-             if (!["Original", "1080p", "720p"].includes(normalizedQuality))
-               return;
-             fileStreams.push({
-               name: `ShowBox FebBox [${normalizedQuality}]`,
-               title: file.file_name,
-               url: streamUrl,
-               quality: normalizedQuality,
-               size: sizeText || file.file_size || "Unknown",
-               headers: videoHeaders,
-               provider: "showbox"
-             });
-           }
-         });
-         return fileStreams;
-       })
-     )
-   );
-   for (const fileStreams of resultsPerFile) {
-     streams.push(...fileStreams);
-   }
+        fids.map((file) =>
+          __async(this, null, function* () {
+            const qualityUrl = `https://www.febbox.com/console/video_quality_list?fid=${file.fid}&share_key=${shareKey}`;
+            const qualityRes = yield fetch(qualityUrl, {
+              headers: { "Cookie": formattedCookie }
+            }).then((res) => res.json()).catch(() => null);
+            if (!qualityRes || !qualityRes.html) return [];
+            const $ = cheerio.load(qualityRes.html);
+            const fileStreams = [];
+            $("div.file_quality").each((i, el) => {
+              const $quality = $(el);
+              const streamUrl = $quality.attr("data-url");
+              const qualityLabel = $quality.attr("data-quality");
+              const sizeText = $quality.find(".size").text().trim();
+              if (streamUrl) {
+                const normalizedQuality = getQualityFromName(qualityLabel);
+                if (!["Original", "1080p", "720p"].includes(normalizedQuality))
+                  return;
+                fileStreams.push({
+                  name: `ShowBox FebBox [${normalizedQuality}]`,
+                  title: file.file_name,
+                  url: streamUrl,
+                  quality: normalizedQuality,
+                  size: sizeText || file.file_size || "Unknown",
+                  headers: videoHeaders,
+                  provider: "showbox"
+                });
+              }
+            });
+            return fileStreams;
+          })
+        )
+      );
+      for (const fileStreams of resultsPerFile) {
+        streams.push(...fileStreams);
+      }
     } catch (e) {
       console.error(`[ShowBox] In-built share extraction error: ${e.message}`);
     }
@@ -330,20 +330,20 @@ function getStreams(tmdbId, mediaType = "movie", seasonNum = null, episodeNum = 
       return [];
     }
     try {
-   let proxyUrl;
-   if (mediaType === "tv" && seasonNum && episodeNum) {
-     if (ossGroup) {
-       proxyUrl = `${apiBase}/tv/${tmdbId}/oss=${ossGroup}/${seasonNum}/${episodeNum}?cookie=${encodeURIComponent(uiToken)}`;
-     } else {
-       proxyUrl = `${apiBase}/tv/${tmdbId}/${seasonNum}/${episodeNum}?cookie=${encodeURIComponent(uiToken)}`;
-     }
-   } else {
-     proxyUrl = `${apiBase}/movie/${tmdbId}?cookie=${encodeURIComponent(uiToken)}`;
-   }
-   console.log(`[ShowBox] Querying proxy API: ${proxyUrl}`);
-   let showboxId = null;
-   let streams = [];
-   try {
+      let proxyUrl;
+      if (mediaType === "tv" && seasonNum && episodeNum) {
+        if (ossGroup) {
+          proxyUrl = `${apiBase}/tv/${tmdbId}/oss=${ossGroup}/${seasonNum}/${episodeNum}?cookie=${encodeURIComponent(uiToken)}`;
+        } else {
+          proxyUrl = `${apiBase}/tv/${tmdbId}/${seasonNum}/${episodeNum}?cookie=${encodeURIComponent(uiToken)}`;
+        }
+      } else {
+        proxyUrl = `${apiBase}/movie/${tmdbId}?cookie=${encodeURIComponent(uiToken)}`;
+      }
+      console.log(`[ShowBox] Querying proxy API: ${proxyUrl}`);
+      let showboxId = null;
+      let streams = [];
+      try {
         const fetchWithTimeout = Promise.race([
           fetch(proxyUrl, { headers: WORKING_HEADERS }).catch(() => null),
           new Promise((resolve) => setTimeout(() => resolve(null), 5000))
@@ -352,9 +352,9 @@ function getStreams(tmdbId, mediaType = "movie", seasonNum = null, episodeNum = 
           getTMDBDetails(tmdbId, mediaType),
           fetchWithTimeout
         ]);
-     if (response && response.ok) {
-       const data = yield response.json();
-       streams = processShowBoxResponse(data, mediaInfo, mediaType, seasonNum, episodeNum);
+        if (response && response.ok) {
+          const data = yield response.json();
+          streams = processShowBoxResponse(data, mediaInfo, mediaType, seasonNum, episodeNum);
           if (data.id || data.mid) {
             showboxId = data.id || data.mid;
           } else if (data.data && (data.data.id || data.data.mid)) {
