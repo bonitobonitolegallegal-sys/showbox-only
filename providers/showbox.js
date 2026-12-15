@@ -344,13 +344,13 @@ function getStreams(tmdbId, mediaType = "movie", seasonNum = null, episodeNum = 
    let showboxId = null;
    let streams = [];
    try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        const fetchWithTimeout = Promise.race([
+          fetch(proxyUrl, { headers: WORKING_HEADERS }).catch(() => null),
+          new Promise((resolve) => setTimeout(() => resolve(null), 5000))
+        ]);
         const [mediaInfo, response] = yield Promise.all([
           getTMDBDetails(tmdbId, mediaType),
-          fetch(proxyUrl, { headers: WORKING_HEADERS, signal: controller.signal })
-            .finally(() => clearTimeout(timeoutId))
-            .catch(() => null)
+          fetchWithTimeout
         ]);
      if (response && response.ok) {
        const data = yield response.json();
