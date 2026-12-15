@@ -245,6 +245,8 @@ function extractFebBoxShare(showboxId, mediaType, seasonNum, episodeNum, uiToken
            const sizeText = $quality.find(".size").text().trim();
            if (streamUrl) {
              const normalizedQuality = getQualityFromName(qualityLabel);
+             if (!["Original", "1080p", "720p"].includes(normalizedQuality))
+               return;
              fileStreams.push({
                name: `ShowBox FebBox [${normalizedQuality}]`,
                title: file.file_name,
@@ -292,6 +294,8 @@ function processShowBoxResponse(data, mediaInfo, mediaType, seasonNum, episodeNu
           if (!link.url)
             return;
           const normalizedQuality = getQualityFromName(link.quality || "Unknown");
+          if (!["Original", "1080p", "720p"].includes(normalizedQuality))
+            return;
           const linkSize = link.size || versionSize;
           let streamName = "ShowBox";
           if (data.versions.length > 1) {
