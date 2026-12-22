@@ -154,19 +154,40 @@ function formatFileSize(sizeStr) {
   }
   return sizeStr;
 }
+const TMDB_CACHE = {};
+const TMDB_CACHE_TTL = 6 * 60 * 60 * 1000;
 function getTMDBDetails(tmdbId, mediaType) {
   return __async(this, null, function* () {
+    const cacheKey = `${mediaType}:${tmdbId}`;
+    const cached = TMDB_CACHE[cacheKey];
+
+    if (cached && Date.now() - cached.savedAt < TMDB_CACHE_TTL) {
+      console.log(`[ShowBox] TMDB cache HIT: ${cacheKey}`);
+      return cached.value;
+    }
+
     const endpoint = mediaType === "tv" ? "tv" : "movie";
     const url = `${TMDB_BASE_URL}/${endpoint}/${tmdbId}?api_key=${TMDB_API_KEY}`;
+
     try {
       const response = yield fetch(url);
+
       if (!response.ok)
         throw new Error(`HTTP ${response.status}`);
+
       const data = yield response.json();
       const title = mediaType === "tv" ? data.name : data.title;
       const releaseDate = mediaType === "tv" ? data.first_air_date : data.release_date;
       const year = releaseDate ? parseInt(releaseDate.split("-")[0]) : null;
-      return { title, year };
+
+      const result = { title, year };
+
+      TMDB_CACHE[cacheKey] = {
+        value: result,
+        savedAt: Date.now()
+      };
+
+      return result;
     } catch (e) {
       console.log(`[ShowBox] TMDB details query failed: ${e.message}`);
       return { title: `TMDB ID ${tmdbId}`, year: null };
@@ -340,7 +361,7 @@ function getStreams(tmdbId, mediaType = "movie", seasonNum = null, episodeNum = 
    } else {
      proxyUrl = `${apiBase}/movie/${tmdbId}?cookie=${encodeURIComponent(uiToken)}`;
    }
-   console.log(`[ShowBox] Querying proxy API: ${proxyUrl}`);
+   console.log("[ShowBox] Querying proxy API...");
    let showboxId = null;
    let streams = [];
    try {
