@@ -32,37 +32,49 @@ const WORKING_HEADERS = {
 function getUiToken() {
   try {
     let rawToken = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3OTgwNjk4MzEsIm5iZiI6MTc5ODA2OTgzMSwiZXhwIjoxODI5MTczODUxLCJkYXRhIjp7InVpZCI6MjU3OTA3MiwidG9rZW4iOiJmMDU3NDFhYzU5ODA1ZmJkMGEwNWIzNjRmNGIyMWI4ZCJ9fQ.7ruhuN3eItxtblUZLfO6izacRWV1QJ2DtCtTxj8DQ-U";
-
-    if (typeof global !== "undefined" && global.SCRAPER_SETTINGS?.uiToken) {
+    if (typeof global !== "undefined" && global.SCRAPER_SETTINGS && global.SCRAPER_SETTINGS.uiToken) {
       rawToken = String(global.SCRAPER_SETTINGS.uiToken).trim();
-    } else if (typeof window !== "undefined" && window.SCRAPER_SETTINGS?.uiToken) {
+    } else if (typeof window !== "undefined" && window.SCRAPER_SETTINGS && window.SCRAPER_SETTINGS.uiToken) {
       rawToken = String(window.SCRAPER_SETTINGS.uiToken).trim();
     }
-
-    if (!rawToken) return "";
-
+    if (!rawToken)
+      return "";
     if (rawToken.startsWith("eyJ")) {
-      const payload = rawToken.split(".")[1];
-
-      if (!payload) return "";
-
-      const normalized = payload
-        .replace(/-/g, "+")
-        .replace(/_/g, "/");
-
-      const decoded = CryptoJS.enc.Base64.parse(normalized)
-        .toString(CryptoJS.enc.Utf8);
-
-      const parsed = JSON.parse(decoded);
-
-      return String(parsed?.data?.token || "");
+      console.log("[ShowBox] Base64 JWT/JSON token detected. Attempting automatic decryption...");
+      try {
+        const parsedWords = CryptoJS.enc.Base64.parse(rawToken);
+        const decodedStr = parsedWords.toString(CryptoJS.enc.Utf8);
+        const parsed = JSON.parse(decodedStr);
+        if (parsed && parsed.encrypt_data) {
+          const IV_KEY = "wEiphTn!";
+          const DES_KEY = "123d6cedf626dy54233aa1w6";
+          const key = CryptoJS.enc.Utf8.parse(DES_KEY);
+          const iv = CryptoJS.enc.Utf8.parse(IV_KEY);
+          const decrypted = CryptoJS.TripleDES.decrypt(
+            parsed.encrypt_data,
+            key,
+            {
+              iv,
+              mode: CryptoJS.mode.CBC,
+              padding: CryptoJS.pad.Pkcs7
+            }
+          );
+          const decryptedText = decrypted.toString(CryptoJS.enc.Utf8);
+          console.log("[ShowBox] Decrypted successfully:", decryptedText);
+          const decryptedJson = JSON.parse(decryptedText);
+          if (decryptedJson && decryptedJson.uid) {
+            console.log("[ShowBox] Extracted UID from payload:", decryptedJson.uid);
+            return String(decryptedJson.uid);
+          }
+        }
+      } catch (err) {
+        console.error("[ShowBox] Failed to decrypt base64 uiToken:", err.message);
+      }
     }
-
-    return rawToken.replace(/^ui=/, "");
+    return rawToken;
   } catch (e) {
-    console.error("[ShowBox] Token extraction failed:", e.message);
-    return "";
   }
+  return "";
 }
 function getOssGroup() {
   try {
