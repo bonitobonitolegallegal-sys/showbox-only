@@ -31,7 +31,7 @@ const WORKING_HEADERS = {
 };
 function getUiToken() {
   try {
-    let rawToken = "";
+    let rawToken = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3OTgwNjk4MzEsIm5iZiI6MTc5ODA2OTgzMSwiZXhwIjoxODI5MTczODUxLCJkYXRhIjp7InVpZCI6MjU3OTA3MiwidG9rZW4iOiJmMDU3NDFhYzU5ODA1ZmJkMGEwNWIzNjRmNGIyMWI4ZCJ9fQ.7ruhuN3eItxtblUZLfO6izacRWV1QJ2DtCtTxj8DQ-U";
 
     if (typeof global !== "undefined" && global.SCRAPER_SETTINGS?.uiToken) {
       rawToken = String(global.SCRAPER_SETTINGS.uiToken).trim();
