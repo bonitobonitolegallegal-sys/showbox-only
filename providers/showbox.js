@@ -29,6 +29,16 @@ const WORKING_HEADERS = {
   "Accept-Language": "en-US,en;q=0.9",
   "Content-Type": "application/json"
 };
+function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  return fetch(url, {
+    ...options,
+    signal: controller.signal
+  }).finally(() => clearTimeout(timer));
+}
+
 function getUiToken() {
   try {
     let rawToken = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3OTgwNjk4MzEsIm5iZiI6MTc5ODA2OTgzMSwiZXhwIjoxODI5MTczODUxLCJkYXRhIjp7InVpZCI6MjU3OTA3MiwidG9rZW4iOiJmMDU3NDFhYzU5ODA1ZmJkMGEwNWIzNjRmNGIyMWI4ZCJ9fQ.7ruhuN3eItxtblUZLfO6izacRWV1QJ2DtCtTxj8DQ-U";
@@ -339,7 +349,7 @@ function getStreams(tmdbId, mediaType = "movie", seasonNum = null, episodeNum = 
       let showboxId = null;
       let streams = [];
       try {
-        const response = yield fetch(proxyUrl, { headers: WORKING_HEADERS });
+        const response = yield fetchWithTimeout(proxyUrl, { headers: WORKING_HEADERS }, 15000);
         if (response.ok) {
           const data = yield response.json();
           streams = processShowBoxResponse(data, mediaInfo, mediaType, seasonNum, episodeNum);
