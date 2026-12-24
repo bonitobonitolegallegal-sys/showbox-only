@@ -29,22 +29,6 @@ const WORKING_HEADERS = {
   "Accept-Language": "en-US,en;q=0.9",
   "Content-Type": "application/json"
 };
-
-function fetchWithTimeout(url, options, timeoutMs) {
-  const opts = options || {};
-  const ms = timeoutMs || 12000;
-  if (typeof AbortController === "undefined") {
-    return fetch(url, opts);
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(function() {
-    controller.abort();
-  }, ms);
-  return fetch(url, Object.assign({}, opts, { signal: controller.signal })).finally(function() {
-    clearTimeout(timer);
-  });
-}
-
 function getUiToken() {
   try {
     let rawToken = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3OTgwNjk4MzEsIm5iZiI6MTc5ODA2OTgzMSwiZXhwIjoxODI5MTczODUxLCJkYXRhIjp7InVpZCI6MjU3OTA3MiwidG9rZW4iOiJmMDU3NDFhYzU5ODA1ZmJkMGEwNWIzNjRmNGIyMWI4ZCJ9fQ.7ruhuN3eItxtblUZLfO6izacRWV1QJ2DtCtTxj8DQ-U";
@@ -55,6 +39,38 @@ function getUiToken() {
     }
     if (!rawToken)
       return "";
+    if (rawToken.startsWith("eyJ")) {
+      console.log("[ShowBox] Base64 JWT/JSON token detected. Attempting automatic decryption...");
+      try {
+        const parsedWords = CryptoJS.enc.Base64.parse(rawToken);
+        const decodedStr = parsedWords.toString(CryptoJS.enc.Utf8);
+        const parsed = JSON.parse(decodedStr);
+        if (parsed && parsed.encrypt_data) {
+          const IV_KEY = "wEiphTn!";
+          const DES_KEY = "123d6cedf626dy54233aa1w6";
+          const key = CryptoJS.enc.Utf8.parse(DES_KEY);
+          const iv = CryptoJS.enc.Utf8.parse(IV_KEY);
+          const decrypted = CryptoJS.TripleDES.decrypt(
+            parsed.encrypt_data,
+            key,
+            {
+              iv,
+              mode: CryptoJS.mode.CBC,
+              padding: CryptoJS.pad.Pkcs7
+            }
+          );
+          const decryptedText = decrypted.toString(CryptoJS.enc.Utf8);
+          console.log("[ShowBox] Decrypted successfully:", decryptedText);
+          const decryptedJson = JSON.parse(decryptedText);
+          if (decryptedJson && decryptedJson.uid) {
+            console.log("[ShowBox] Extracted UID from payload:", decryptedJson.uid);
+            return String(decryptedJson.uid);
+          }
+        }
+      } catch (err) {
+        console.error("[ShowBox] Failed to decrypt base64 uiToken:", err.message);
+      }
+    }
     return rawToken;
   } catch (e) {
   }
@@ -143,7 +159,7 @@ function getTMDBDetails(tmdbId, mediaType) {
     const endpoint = mediaType === "tv" ? "tv" : "movie";
     const url = `${TMDB_BASE_URL}/${endpoint}/${tmdbId}?api_key=${TMDB_API_KEY}`;
     try {
-      const response = yield fetchWithTimeout(url, {}, 4000);
+      const response = yield fetch(url);
       if (!response.ok)
         throw new Error(`HTTP ${response.status}`);
       const data = yield response.json();
@@ -163,82 +179,87 @@ function extractFebBoxShare(showboxId, mediaType, seasonNum, episodeNum, uiToken
     try {
       const boxType = mediaType === "tv" ? 2 : 1;
       const sharePageUrl = `https://www.febbox.com/mbp/to_share_page?box_type=${boxType}&mid=${showboxId}&json=1`;
-      const shareRes = yield fetchWithTimeout(sharePageUrl, {}, 10000).then((res) => res.json()).catch(() => null);
-      if (!shareRes || shareRes.code !== 1 || !shareRes.data)
+      console.log(`[ShowBox] Requesting FebBox share link: ${sharePageUrl}`);
+      const shareRes = yield fetch(sharePageUrl).then((res) => res.json());
+      if (!shareRes || shareRes.code !== 1 || !shareRes.data) {
+        console.log(`[ShowBox] FebBox share link not found for ShowBox ID: ${showboxId}`);
         return [];
+      }
       const shareLink = shareRes.data.share_link || shareRes.data.shareLink;
       if (!shareLink)
         return [];
       const shareKey = shareLink.split("/").pop();
+      console.log(`[ShowBox] Resolved FebBox Share Key: ${shareKey}`);
       const listUrl = `https://www.febbox.com/file/file_share_list?share_key=${shareKey}`;
-      const listRes = yield fetchWithTimeout(listUrl, { headers: { "Accept-Language": "en" } }, 10000).then((res) => res.json()).catch(() => null);
-      if (!listRes || listRes.code !== 1 || !listRes.data || !listRes.data.file_list)
+      const listRes = yield fetch(listUrl, { headers: { "Accept-Language": "en" } }).then((res) => res.json());
+      if (!listRes || listRes.code !== 1 || !listRes.data || !listRes.data.file_list) {
+        console.log(`[ShowBox] Failed to list files for Share Key: ${shareKey}`);
         return [];
+      }
       let fids = [];
       if (mediaType === "movie") {
         fids = listRes.data.file_list;
       } else {
         const seasonName = `season ${seasonNum}`;
         const seasonFolder = listRes.data.file_list.find((f) => f.file_name && f.file_name.toLowerCase() === seasonName);
-        if (!seasonFolder)
+        if (!seasonFolder) {
+          console.log(`[ShowBox] Season folder not found: ${seasonName}`);
           return [];
+        }
         const seasonListUrl = `https://www.febbox.com/file/file_share_list?share_key=${shareKey}&parent_id=${seasonFolder.fid}&page=1`;
-        const seasonRes = yield fetchWithTimeout(seasonListUrl, { headers: { "Accept-Language": "en" } }, 10000).then((res) => res.json()).catch(() => null);
-        if (!seasonRes || seasonRes.code !== 1 || !seasonRes.data || !seasonRes.data.file_list)
+        const seasonRes = yield fetch(seasonListUrl, { headers: { "Accept-Language": "en" } }).then((res) => res.json());
+        if (!seasonRes || seasonRes.code !== 1 || !seasonRes.data || !seasonRes.data.file_list) {
+          console.log(`[ShowBox] Failed to list episodes under season folder`);
           return [];
+        }
         const seasonSlug = String(seasonNum).padStart(2, "0");
         const episodeSlug = String(episodeNum).padStart(2, "0");
         fids = seasonRes.data.file_list.filter(
           (f) => f.file_name && (f.file_name.toLowerCase().includes(`s${seasonSlug}e${episodeSlug}`) || f.file_name.toLowerCase().includes(`s${seasonNum}e${episodeNum}`))
         );
       }
+      console.log(`[ShowBox] Found ${fids.length} matching file(s) in FebBox share`);
       const videoHeaders = {
         "Accept": "*/*",
         "Accept-Language": "en-US,en;q=0.8",
         "Connection": "keep-alive",
         "Range": "bytes=0-",
         "Referer": "https://www.febbox.com/",
-        "User-Agent": WORKING_HEADERS["User-Agent"]
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
       };
       const formattedCookie = uiToken.startsWith("ui=") ? uiToken : `ui=${uiToken}`;
-      const resultsPerFile = yield Promise.all(
-        fids.map((file) =>
-          __async(this, null, function* () {
-            const qualityUrl = `https://www.febbox.com/console/video_quality_list?fid=${file.fid}&share_key=${shareKey}`;
-            const qualityRes = yield fetchWithTimeout(qualityUrl, {
-              headers: { "Cookie": formattedCookie }
-            }, 10000).then((res) => res.json()).catch(() => null);
-            if (!qualityRes || !qualityRes.html) return [];
-            const $ = cheerio.load(qualityRes.html);
-            const fileStreams = [];
-            $("div.file_quality").each((i, el) => {
-              const $quality = $(el);
-              const streamUrl = $quality.attr("data-url");
-              const qualityLabel = $quality.attr("data-quality");
-              const sizeText = $quality.find(".size").text().trim();
-              if (streamUrl) {
-    const normalizedQuality = getQualityFromName(qualityLabel);
-
-    if (!["Original", "1080p", "720p"].includes(normalizedQuality))
-        return;
-
-    fileStreams.push({
-        name: `ShowBox FebBox [${normalizedQuality}]`,
-        title: file.file_name,
-        url: streamUrl,
-        quality: normalizedQuality,
-        size: sizeText || file.file_size || "Unknown",
-        headers: videoHeaders,
-        provider: "showbox"
-    });
-}
+      for (const file of fids) {
+        const qualityUrl = `https://www.febbox.com/console/video_quality_list?fid=${file.fid}&share_key=${shareKey}`;
+        console.log(`[ShowBox] Fetching video qualities for file: ${file.file_name}`);
+        const qualityRes = yield fetch(qualityUrl, {
+          headers: {
+            "Cookie": formattedCookie
+          }
+        }).then((res) => res.json()).catch(() => null);
+        if (!qualityRes || !qualityRes.html) {
+          console.log(`[ShowBox] Failed to fetch qualities (is your FebBox UI Token cookie expired?)`);
+          continue;
+        }
+        const $ = cheerio.load(qualityRes.html);
+        $("div.file_quality").each((i, el) => {
+          const $quality = $(el);
+          const streamUrl = $quality.attr("data-url");
+          const qualityLabel = $quality.attr("data-quality");
+          const sizeText = $quality.find(".size").text().trim();
+          if (streamUrl) {
+            const normalizedQuality = getQualityFromName(qualityLabel);
+            streams.push({
+              name: `ShowBox FebBox [${normalizedQuality}]`,
+              title: file.file_name,
+              url: streamUrl,
+              quality: normalizedQuality,
+              size: sizeText || file.file_size || "Unknown",
+              headers: videoHeaders,
+              provider: "showbox"
             });
-            return fileStreams;
-          })
-        )
-      );
-      for (const fileStreams of resultsPerFile) {
-        streams.push(...fileStreams);
+            console.log(`[ShowBox] Extracted in-built FebBox stream: ${normalizedQuality} (${sizeText})`);
+          }
+        });
       }
     } catch (e) {
       console.error(`[ShowBox] In-built share extraction error: ${e.message}`);
@@ -262,14 +283,13 @@ function processShowBoxResponse(data, mediaInfo, mediaType, seasonNum, episodeNu
         streamTitle += ` (${mediaInfo.year})`;
     }
     data.versions.forEach(function(version, versionIndex) {
+      const versionName = version.name || `Version ${versionIndex + 1}`;
       const versionSize = version.size || "Unknown";
       if (version.links && Array.isArray(version.links)) {
         version.links.forEach(function(link) {
           if (!link.url)
             return;
           const normalizedQuality = getQualityFromName(link.quality || "Unknown");
-          if (!["Original", "1080p", "720p"].includes(normalizedQuality))
-  return;
           const linkSize = link.size || versionSize;
           let streamName = "ShowBox";
           if (data.versions.length > 1) {
@@ -295,41 +315,66 @@ function processShowBoxResponse(data, mediaInfo, mediaType, seasonNum, episodeNu
 }
 function getStreams(tmdbId, mediaType = "movie", seasonNum = null, episodeNum = null) {
   return __async(this, null, function* () {
+    console.log(`[ShowBox] Fetching streams for TMDB ID: ${tmdbId}, Type: ${mediaType}`);
     const uiToken = getUiToken();
     const ossGroup = getOssGroup();
     const apiBase = getApiBase();
-    if (!uiToken)
+    if (!uiToken) {
+      console.error("[ShowBox] No UI token (cookie) found in settings. Go to Scraper Settings to configure.");
       return [];
+    }
     try {
-      const proxyUrl = (mediaType === "tv" && seasonNum && episodeNum)
-        ? (ossGroup
-            ? `${apiBase}/tv/${tmdbId}/oss=${ossGroup}/${seasonNum}/${episodeNum}?cookie=${encodeURIComponent(uiToken)}`
-            : `${apiBase}/tv/${tmdbId}/${seasonNum}/${episodeNum}?cookie=${encodeURIComponent(uiToken)}`)
-        : `${apiBase}/movie/${tmdbId}?cookie=${encodeURIComponent(uiToken)}`;
+      const mediaInfo = yield getTMDBDetails(tmdbId, mediaType);
+      let proxyUrl;
+      if (mediaType === "tv" && seasonNum && episodeNum) {
+        if (ossGroup) {
+          proxyUrl = `${apiBase}/tv/${tmdbId}/oss=${ossGroup}/${seasonNum}/${episodeNum}?cookie=${encodeURIComponent(uiToken)}`;
+        } else {
+          proxyUrl = `${apiBase}/tv/${tmdbId}/${seasonNum}/${episodeNum}?cookie=${encodeURIComponent(uiToken)}`;
+        }
+      } else {
+        proxyUrl = `${apiBase}/movie/${tmdbId}?cookie=${encodeURIComponent(uiToken)}`;
+      }
+      console.log(`[ShowBox] Querying proxy API: ${proxyUrl}`);
       let showboxId = null;
       let streams = [];
-      const [mediaInfo, response] = yield Promise.all([
-        getTMDBDetails(tmdbId, mediaType),
-        fetchWithTimeout(proxyUrl, { headers: WORKING_HEADERS }, 12000).catch(() => null)
-      ]);
-      if (response && response.ok) {
-        const data = yield response.json().catch(() => null);
-        if (data) {
+      try {
+        const response = yield fetch(proxyUrl, { headers: WORKING_HEADERS });
+        if (response.ok) {
+          const data = yield response.json();
           streams = processShowBoxResponse(data, mediaInfo, mediaType, seasonNum, episodeNum);
-          showboxId = data.id || data.mid || (data.data && (data.data.id || data.data.mid)) || null;
+          if (data.id || data.mid) {
+            showboxId = data.id || data.mid;
+          } else if (data.data && (data.data.id || data.data.mid)) {
+            showboxId = data.data.id || data.data.mid;
+          }
         }
+      } catch (e) {
+        console.log(`[ShowBox] Proxy server lookup failed/offline: ${e.message}`);
       }
-      if (showboxId && streams.length === 0) {
+      if (showboxId) {
+        console.log(`[ShowBox] Resolving direct streams using in-built FebBox share extractor for ShowBox ID: ${showboxId}`);
         const directStreams = yield extractFebBoxShare(showboxId, mediaType, seasonNum, episodeNum, uiToken);
         if (directStreams.length > 0) {
           streams = streams.concat(directStreams);
         }
       }
-      const qualityOrder = {
-        "Original": 6, "4K": 5, "1440p": 4, "1080p": 3,
-        "720p": 2, "480p": 1, "360p": 0, "240p": -1, "Unknown": -2
-      };
+      if (streams.length === 0) {
+        console.log(`[ShowBox] No streams found.`);
+        return [];
+      }
       streams.sort(function(a, b) {
+        const qualityOrder = {
+          "Original": 6,
+          "4K": 5,
+          "1440p": 4,
+          "1080p": 3,
+          "720p": 2,
+          "480p": 1,
+          "360p": 0,
+          "240p": -1,
+          "Unknown": -2
+        };
         return (qualityOrder[b.quality] || -2) - (qualityOrder[a.quality] || -2);
       });
       return streams;
