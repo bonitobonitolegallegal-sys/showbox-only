@@ -217,17 +217,21 @@ function extractFebBoxShare(showboxId, mediaType, seasonNum, episodeNum, uiToken
               const qualityLabel = $quality.attr("data-quality");
               const sizeText = $quality.find(".size").text().trim();
               if (streamUrl) {
-                const normalizedQuality = getQualityFromName(qualityLabel);
-                fileStreams.push({
-                  name: `ShowBox FebBox [${normalizedQuality}]`,
-                  title: file.file_name,
-                  url: streamUrl,
-                  quality: normalizedQuality,
-                  size: sizeText || file.file_size || "Unknown",
-                  headers: videoHeaders,
-                  provider: "showbox"
-                });
-              }
+    const normalizedQuality = getQualityFromName(qualityLabel);
+
+    if (!["Original", "1080p", "720p"].includes(normalizedQuality))
+        return;
+
+    fileStreams.push({
+        name: `ShowBox FebBox [${normalizedQuality}]`,
+        title: file.file_name,
+        url: streamUrl,
+        quality: normalizedQuality,
+        size: sizeText || file.file_size || "Unknown",
+        headers: videoHeaders,
+        provider: "showbox"
+    });
+}
             });
             return fileStreams;
           })
