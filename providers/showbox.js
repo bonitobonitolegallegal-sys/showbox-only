@@ -264,6 +264,8 @@ function processShowBoxResponse(data, mediaInfo, mediaType, seasonNum, episodeNu
           if (!link.url)
             return;
           const normalizedQuality = getQualityFromName(link.quality || "Unknown");
+          if (!["Original", "1080p", "720p"].includes(normalizedQuality))
+  return;
           const linkSize = link.size || versionSize;
           let streamName = "ShowBox";
           if (data.versions.length > 1) {
