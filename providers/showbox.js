@@ -143,7 +143,7 @@ function getTMDBDetails(tmdbId, mediaType) {
     const endpoint = mediaType === "tv" ? "tv" : "movie";
     const url = `${TMDB_BASE_URL}/${endpoint}/${tmdbId}?api_key=${TMDB_API_KEY}`;
     try {
-      const response = yield fetchWithTimeout(url, {}, 10000);
+      const response = yield fetchWithTimeout(url, {}, 4000);
       if (!response.ok)
         throw new Error(`HTTP ${response.status}`);
       const data = yield response.json();
